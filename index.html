@@ -22,6 +22,7 @@
   .btn{display:block;width:100%;padding:14px;border:0;border-radius:12px;background:#3d6b21;
        color:#fff;font-size:18px;margin-top:10px;cursor:pointer}
   .btn.gray{background:#888}
+  .input{width:100%;padding:12px;border:1px solid #ccc;border-radius:8px;font-size:16px;margin-top:8px;margin-bottom:12px}
   .msg{padding:14px;border-radius:12px;text-align:center;font-size:18px;margin-bottom:14px;color:#fff}
   .ok{background:#2e9b47}.warn{background:#e0a100}.err{background:#d33}
   .big{font-size:72px;font-weight:bold;text-align:center;letter-spacing:4px}
@@ -47,7 +48,7 @@ const BASE = location.origin + location.pathname;
 const UUID = /^[0-9a-f-]{36}$/i;
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
-  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;T'}[c]));
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clock = () => new Date().toLocaleTimeString('th-TH', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
 
 function deviceId() {
@@ -73,7 +74,6 @@ function getPin() {
   return pin;
 }
 
-// ---------- ตัวสแกน QR ----------
 let scanner = null, scanBusy = false;
 async function startScan(onText) {
   await stopScan();
@@ -97,7 +97,7 @@ async function playerPage() {
   const code = params.get('s');
   if (code) {
     params.delete('s');
-    history.replaceState(null, '', BASE);          // ลบรหัสฐานออกจาก URL
+    history.replaceState(null, '', BASE);
     await rpc('get_or_create_card', { p_device: dev });
     const r = await rpc('do_checkin', { p_device: dev, p_code: code });
     banner = { cls: r.ok ? 'ok' : (r.dup ? 'warn' : 'err'), text: r.msg, time: clock(), at: Date.now() };
@@ -117,8 +117,17 @@ async function playerPage() {
   }).join('') + `</div></div>`;
 
   if (card.status === 'COMPLETED') {
-    h += `<div class="box" style="text-align:center"><b>🎉 สะสมครบแล้ว!</b><br>
-          แสดง QR นี้ที่จุดแจกคูปองเพื่อรับรางวัล<div class="qr" id="qrRedeem"></div></div>`;
+    if (!card.player_name) {
+      h += `<div class="box" style="background:#e5f3d8"><b>🎉 สะสมครบแล้ว! กรุณากรอกข้อมูลเพื่อรับรางวัล</b>
+            <label style="display:block;margin-top:10px">ชื่อ - นามสกุล</label>
+            <input class="input" id="pName" placeholder="เช่น สมชาย ใจดี" value="">
+            <label style="display:block">เบอร์โทรศัพท์ (สำหรับติดต่อรับรางวัล)</label>
+            <input class="input" id="pPhone" type="tel" placeholder="0812345678" value="">
+            <button class="btn" id="btnSaveInfo">บันทึกข้อมูลและรับ QR</button></div>`;
+    } else {
+      h += `<div class="box" style="text-align:center"><b>🎉 ยินดีด้วย คุณ ${esc(card.player_name)}!</b><br>
+            แสดง QR นี้ที่จุดแจกคูปองเพื่อรับรางวัล<div class="qr" id="qrRedeem"></div></div>`;
+    }
   } else {
     h += `<button class="btn" id="btnScan">📷 สแกน QR ประจำฐาน</button><div id="reader"></div>`;
   }
@@ -140,9 +149,25 @@ async function playerPage() {
   h += `</div></div>`;
   app.innerHTML = h;
 
-  if (card.status === 'COMPLETED') qr(document.getElementById('qrRedeem'), 'R:' + card.card_id);
+  if (card.status === 'COMPLETED' && card.player_name) {
+    qr(document.getElementById('qrRedeem'), 'R:' + card.card_id);
+  }
   coupons.filter(c => c.status === 'WON')
          .forEach(c => qr(document.getElementById('qrWin' + c.coupon_no), 'C:' + c.card_id, 180));
+
+  const saveBtn = document.getElementById('btnSaveInfo');
+  if (saveBtn) {
+    saveBtn.onclick = async () => {
+      const name = document.getElementById('pName').value.trim();
+      const phone = document.getElementById('pPhone').value.trim();
+      if (!name || !phone) { alert('กรุณากรอกชื่อและเบอร์โทรให้ครบถ้วน'); return; }
+      saveBtn.disabled = true;
+      try {
+        await rpc('update_player_info', { p_card: card.card_id, p_name: name, p_phone: phone });
+        safe();
+      } catch (e) { alert(e.message); saveBtn.disabled = false; }
+    };
+  }
 
   const b = document.getElementById('btnScan');
   if (b) b.onclick = () => {
@@ -156,7 +181,7 @@ async function playerPage() {
   };
 }
 
-// ================= หน้าเจ้าหน้าที่ (แลกรางวัล + ยืนยันผู้โชคดีบนเวที) =================
+// ================= หน้าเจ้าหน้าที่ =================
 async function staffPage() {
   const pin = getPin(); if (!pin) return;
   let staff = localStorage.getItem('wr_staff');
@@ -231,7 +256,7 @@ async function drawPage() {
   });
 
   app.querySelectorAll('[data-noshow]').forEach(b => b.onclick = async () => {
-    if (!confirm(`ยืนยันว่าคูปอง #${b.dataset.noshow} ไม่มารับ? คูปองนี้จะถูกสละสิทธิ์`)) return;
+    if (!confirm(`ยืนยันว่าคูปอง #${b.dataset.noshow} ไม่มารับ?`)) return;
     await rpc('mark_no_show', { p_pin: pin, p_coupon: parseInt(b.dataset.noshow, 10) });
     stageHtml = '<div class="sub">สละสิทธิ์แล้ว กด "จับรางวัล" ของรอบนี้อีกครั้ง</div>';
     drawPage();
@@ -243,17 +268,14 @@ async function statsPage() {
   const pin = getPin(); if (!pin) return;
   const s = await rpc('stats', { p_pin: pin });
   if (!s) { sessionStorage.removeItem('wr_pin'); throw new Error('PIN ไม่ถูกต้อง'); }
-  app.innerHTML = `<div class="wrap"><h1>📊 สถิติ (อัปเดตทุก 30 วินาที)</h1>
+  app.innerHTML = `<div class="wrap"><h1>📊 สถิติ</h1>
     <div class="box"><table>
       <tr><td>บัตรทั้งหมด</td><td><b>${s.cards_total}</b></td></tr>
       <tr><td>กำลังเล่น</td><td>${s.playing}</td></tr>
       <tr><td>ครบแล้ว รอแลก</td><td>${s.completed}</td></tr>
       <tr><td>แลกรางวัลทันทีแล้ว</td><td><b>${s.redeemed}</b></td></tr>
       <tr><td>คูปองที่ยังร่วมลุ้น</td><td>${s.coupons_waiting}</td></tr>
-    </table></div>
-    <div class="box"><b>จำนวนสแกนแต่ละฐาน</b><table>` +
-    (s.per_point || []).map(p => `<tr><td>${esc(p.name)}</td><td>${p.n}</td></tr>`).join('') +
-    `</table></div></div>`;
+    </table></div></div>`;
 }
 
 // ================= หน้าพิมพ์ป้าย QR =================
@@ -264,8 +286,8 @@ async function printPage() {
   const card = (title, id, note) => `<div class="box pcard" style="text-align:center;max-width:480px;margin:20px auto">
     <h1 style="font-size:28px">${title}</h1><div class="qr" id="${id}"></div><div class="sub">${note}</div></div>`;
   app.innerHTML = `<div class="wrap noprint"><button class="btn" onclick="print()">🖨️ พิมพ์ป้ายทั้งหมด</button></div>` +
-    card('เริ่มเล่น Walk Rally', 'qStart', 'สแกนด้วยกล้องมือถือเพื่อรับบัตรสะสม') +
-    list.map((c, i) => card(esc(c.name), 'q' + i, 'กดปุ่ม "สแกน QR ประจำฐาน" ในหน้าบัตรสะสม')).join('');
+    card('จุดเริ่มเล่น Walk Rally', 'qStart', 'สแกนเพื่อรับบัตรสะสม (หรือให้คนเล่นเข้าเว็บตรงๆ)') +
+    list.map((c, i) => card(esc(c.name), 'q' + i, 'กดปุ่ม "สแกน QR ประจำฐาน" ในหน้าบัตร')).join('');
   qr(document.getElementById('qStart'), BASE, 300);
   list.forEach((c, i) => qr(document.getElementById('q' + i), BASE + '?s=' + c.code, 300));
 }
@@ -278,7 +300,7 @@ const safe = () => run().catch(e => {
     <button class="btn" onclick="location.reload()">ลองใหม่</button></div>`;
 });
 safe();
-if (!page)            setInterval(() => { if (!scanner) safe(); }, 30000);  // ผู้เล่นเห็นผลถูกรางวัลเอง
+if (!page)            setInterval(() => { if (!scanner) safe(); }, 30000);
 if (page === 'draw')  setInterval(() => { if (!drawing) safe(); }, 10000);
 if (page === 'stats') setInterval(safe, 30000);
 </script>
