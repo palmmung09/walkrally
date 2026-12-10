@@ -62,7 +62,7 @@ function deviceId() {
 
 async function rpc(fn, args = {}) {
   const { data, error } = await db.rpc(fn, args);
-  if (error) { console.error(error); throw new Error('เชื่อมต่อระบบไม่ได้ กรุณาลองใหม่'); }
+  if (error) { console.error(error); throw new Error(error.message || 'เชื่อมต่อระบบไม่ได้'); }
   return data;
 }
 
@@ -114,7 +114,7 @@ async function playerPage() {
   h += `<div class="box"><div class="grid">` + cps.map((c, i) => {
     const on = stamped.includes(c.id);
     return `<div class="stamp ${on ? 'on' : ''}"><b>${on ? '✔' : i + 1}</b>${esc(c.name)}</div>`;
-  }).join('') + `</div></div>`;
+  }.bind(this)).join('') + `</div></div>`;
 
   if (card.status === 'COMPLETED') {
     if (!card.player_name) {
@@ -162,11 +162,16 @@ async function playerPage() {
       const phone = document.getElementById('pPhone').value.trim();
       if (!name || !phone) { alert('กรุณากรอกชื่อและเบอร์โทรให้ครบถ้วน'); return; }
       saveBtn.disabled = true;
+      saveBtn.textContent = 'กำลังบันทึก...';
       try {
         await rpc('update_player_info', { p_card: card.card_id, p_name: name, p_phone: phone });
-        location.reload(); // บันทึกเสร็จรีโหลดหน้าจอทันทีเพื่อแสดง QR
-      } catch (e) { alert('แจ้งเตือน: ' + e.message); console.error(e); saveBtn.disabled = false; }
-
+        // โหลดหน้าจอใหม่ทันทีโดยดึงข้อมูลล่าสุดมาแสดง
+        safe();
+      } catch (e) { 
+        alert('เกิดข้อผิดพลาด: ' + e.message); 
+        saveBtn.disabled = false; 
+        saveBtn.textContent = 'บันทึกข้อมูลและรับ QR';
+      }
     };
   }
 
