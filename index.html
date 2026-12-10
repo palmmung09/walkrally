@@ -164,7 +164,7 @@ async function playerPage() {
       saveBtn.disabled = true;
       try {
         await rpc('update_player_info', { p_card: card.card_id, p_name: name, p_phone: phone });
-        safe();
+        location.reload(); // บันทึกเสร็จรีโหลดหน้าจอทันทีเพื่อแสดง QR
       } catch (e) { alert(e.message); saveBtn.disabled = false; }
     };
   }
