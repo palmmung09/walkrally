@@ -105,6 +105,7 @@ async function playerPage() {
   const card = await rpc('get_or_create_card', { p_device: dev });
   const coupons = await rpc('my_coupons', { p_device: dev });
   const stamped = card.stamped || [], cps = card.checkpoints || [];
+  const cid = card.card_id || card.id; // รองรับทั้ง 2 แบบ ป้องกันค่าว่าง
 
   let h = `<div class="wrap"><h1>Walk Rally เมล็ดพันธุ์ของพระราชา</h1>
     <div class="sub">สะสมตราประทับ ${stamped.length}/${cps.length} ฐาน</div>`;
@@ -150,10 +151,10 @@ async function playerPage() {
   app.innerHTML = h;
 
   if (card.status === 'COMPLETED' && card.player_name) {
-    qr(document.getElementById('qrRedeem'), 'R:' + card.card_id);
+    qr(document.getElementById('qrRedeem'), 'R:' + cid);
   }
   coupons.filter(c => c.status === 'WON')
-         .forEach(c => qr(document.getElementById('qrWin' + c.coupon_no), 'C:' + c.card_id, 180));
+         .forEach(c => qr(document.getElementById('qrWin' + c.coupon_no), 'C:' + cid, 180));
 
   const saveBtn = document.getElementById('btnSaveInfo');
   if (saveBtn) {
@@ -164,7 +165,7 @@ async function playerPage() {
       saveBtn.disabled = true;
       saveBtn.textContent = 'กำลังบันทึก...';
       try {
-        await rpc('update_player_info', { p_card: card.card_id, p_name: name, p_phone: phone });
+        await rpc('update_player_info', { p_card: cid, p_name: name, p_phone: phone });
         safe();
       } catch (e) { 
         alert('เกิดข้อผิดพลาด: ' + e.message); 
