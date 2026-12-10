@@ -22,7 +22,6 @@
   .btn{display:block;width:100%;padding:14px;border:0;border-radius:12px;background:#3d6b21;
        color:#fff;font-size:18px;margin-top:10px;cursor:pointer}
   .btn.gray{background:#888}
-  .input{width:100%;padding:12px;border:1px solid #ccc;border-radius:8px;font-size:16px;margin-top:8px;margin-bottom:12px}
   .msg{padding:14px;border-radius:12px;text-align:center;font-size:18px;margin-bottom:14px;color:#fff}
   .ok{background:#2e9b47}.warn{background:#e0a100}.err{background:#d33}
   .big{font-size:72px;font-weight:bold;text-align:center;letter-spacing:4px}
@@ -105,7 +104,7 @@ async function playerPage() {
   const card = await rpc('get_or_create_card', { p_device: dev });
   const coupons = await rpc('my_coupons', { p_device: dev });
   const stamped = card.stamped || [], cps = card.checkpoints || [];
-  const cid = card.card_id || card.id; // รองรับทั้ง 2 แบบ ป้องกันค่าว่าง
+  const cid = card.card_id || card.id;
 
   let h = `<div class="wrap"><h1>Walk Rally เมล็ดพันธุ์ของพระราชา</h1>
     <div class="sub">สะสมตราประทับ ${stamped.length}/${cps.length} ฐาน</div>`;
@@ -118,28 +117,19 @@ async function playerPage() {
   }).join('') + `</div></div>`;
 
   if (card.status === 'COMPLETED') {
-    if (!card.player_name) {
-      h += `<div class="box" style="background:#e5f3d8"><b>🎉 สะสมครบแล้ว! กรุณากรอกข้อมูลเพื่อรับรางวัล</b>
-            <label style="display:block;margin-top:10px">ชื่อ - นามสกุล</label>
-            <input class="input" id="pName" placeholder="เช่น สมชาย ใจดี" value="">
-            <label style="display:block">เบอร์โทรศัพท์ (สำหรับติดต่อรับรางวัล)</label>
-            <input class="input" id="pPhone" type="tel" placeholder="0812345678" value="">
-            <button class="btn" id="btnSaveInfo">บันทึกข้อมูลและรับ QR</button></div>`;
-    } else {
-      h += `<div class="box" style="text-align:center"><b>🎉 ยินดีด้วย คุณ ${esc(card.player_name)}!</b><br>
-            แสดง QR นี้ที่จุดแจกคูปองเพื่อรับรางวัล<div class="qr" id="qrRedeem"></div></div>`;
-    }
+    h += `<div class="box" style="text-align:center;background:#e5f3d8"><b>🎉 สะสมครบแล้ว!</b><br>
+          แสดง QR นี้ที่จุดแจกของรางวัล<div class="qr" id="qrRedeem"></div></div>`;
   } else {
     h += `<button class="btn" id="btnScan">📷 สแกน QR ประจำฐาน</button><div id="reader"></div>`;
   }
 
-  h += `<div class="box" style="margin-top:14px"><b>🎟️ คูปองของฉัน</b>
-        <div class="sub" style="text-align:left">คูปองลุ้นรางวัลใหญ่ได้ทุกรอบที่เหลือ จนกว่าจะถูกรางวัล</div>`;
-  if (!coupons.length) h += `<div class="sub">ยังไม่มีคูปอง</div>`;
+  h += `<div class="box" style="margin-top:14px"><b>🎟️ คูปองลุ้นรางวัลใหญ่</b>
+        <div class="sub" style="text-align:left">ใช้หมายเลขคูปองบนหน้าจอเทียบตอนประกาศผลบนเวที</div>`;
+  if (!coupons.length) h += `<div class="sub">ยังไม่มีคูปอง (สแกนรับรางวัลก่อนเพื่อรับคูปอง)</div>`;
   coupons.forEach(c => {
     const st = {
       WAITING: '⏳ รอลุ้นรอบถัดไป',
-      WON:     `🎉 ถูกรางวัลรอบ ${c.won_time} น.!<br>รีบไปที่เวทีกลางพร้อมมือถือ`,
+      WON:     `🎉 ถูกรางวัลรอบ ${c.won_time} น.!<br>รีบไปที่เวทีกลาง`,
       CLAIMED: '✅ รับรางวัลใหญ่แล้ว',
       NO_SHOW: '❌ สละสิทธิ์'
     }[c.status];
@@ -150,30 +140,11 @@ async function playerPage() {
   h += `</div></div>`;
   app.innerHTML = h;
 
-  if (card.status === 'COMPLETED' && card.player_name) {
+  if (card.status === 'COMPLETED') {
     qr(document.getElementById('qrRedeem'), 'R:' + cid);
   }
   coupons.filter(c => c.status === 'WON')
          .forEach(c => qr(document.getElementById('qrWin' + c.coupon_no), 'C:' + cid, 180));
-
-  const saveBtn = document.getElementById('btnSaveInfo');
-  if (saveBtn) {
-    saveBtn.onclick = async () => {
-      const name = document.getElementById('pName').value.trim();
-      const phone = document.getElementById('pPhone').value.trim();
-      if (!name || !phone) { alert('กรุณากรอกชื่อและเบอร์โทรให้ครบถ้วน'); return; }
-      saveBtn.disabled = true;
-      saveBtn.textContent = 'กำลังบันทึก...';
-      try {
-        await rpc('update_player_info', { p_card: cid, p_name: name, p_phone: phone });
-        safe();
-      } catch (e) { 
-        alert('เกิดข้อผิดพลาด: ' + e.message); 
-        saveBtn.disabled = false; 
-        saveBtn.textContent = 'บันทึกข้อมูลและรับ QR';
-      }
-    };
-  }
 
   const b = document.getElementById('btnScan');
   if (b) b.onclick = () => {
