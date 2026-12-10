@@ -38,8 +38,8 @@
 <body>
 <div id="app"><div class="wrap"><div class="sub">กำลังโหลด...</div></div></div>
 <script>
-const SUPABASE_URL = 'https://ohoiqmfrlitgjmnvicmz.supabase.co';   // <-- ใส่ URL ของคุณ
-const SUPABASE_ANON_KEY = 'sb_publishable_7N43x_DKAR1Ii39chpCicg_MkosN79g';                  // <-- ใส่ Key ของคุณ
+const SUPABASE_URL = 'https://ohoiqmfrlitgjmnvicmz.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_7N43x_DKAR1Ii39chpCicg_MkosN79g';
 
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const app = document.getElementById('app');
@@ -114,7 +114,7 @@ async function playerPage() {
   h += `<div class="box"><div class="grid">` + cps.map((c, i) => {
     const on = stamped.includes(c.id);
     return `<div class="stamp ${on ? 'on' : ''}"><b>${on ? '✔' : i + 1}</b>${esc(c.name)}</div>`;
-  }.bind(this)).join('') + `</div></div>`;
+  }).join('') + `</div></div>`;
 
   if (card.status === 'COMPLETED') {
     if (!card.player_name) {
@@ -165,7 +165,6 @@ async function playerPage() {
       saveBtn.textContent = 'กำลังบันทึก...';
       try {
         await rpc('update_player_info', { p_card: card.card_id, p_name: name, p_phone: phone });
-        // โหลดหน้าจอใหม่ทันทีโดยดึงข้อมูลล่าสุดมาแสดง
         safe();
       } catch (e) { 
         alert('เกิดข้อผิดพลาด: ' + e.message); 
